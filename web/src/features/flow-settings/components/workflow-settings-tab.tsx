@@ -329,7 +329,7 @@ export function WorkflowSettingsTab({
         <RepoEditorModal
           project={project}
           projectName={projectName}
-          initialRepos={workflow.repositories ?? []}
+          workflow={workflow}
           onClose={() => setRepoOpen(false)}
         />
       )}

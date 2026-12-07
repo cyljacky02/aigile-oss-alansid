@@ -1,72 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../../shared/api/api';
-// 卡片流程步驟輔助彈窗：步驟提問（flowV2Ask）、回報必交項目（flowV2Report）、修改需求（flowReviseModal）、改派（flowAssign）
+// 卡片流程步驟輔助彈窗：回報必交項目（flowV2Report）、上游改版／改判／選怎麼處理（flowReviseModal）、改派（flowAssign）、寫原因（flowV2Ask）
 import { useState, type FormEvent } from 'react';
-import type { Participant } from '../../../shared/api/types';
 import { L, t } from '../../../shared/i18n';
 import { Modal } from '../../../shared/ui/modal';
-import { Select } from '../../../shared/ui/select';
 import { toast } from '../../../shared/ui/toast';
 import { useCardAction } from '../queries';
 import type { CardDetail, FlowReportDocument } from '../types';
-
-export function FlowStepAskModal({
-  card,
-  stepId,
-  stepName,
-  onClose,
-}: {
-  card: CardDetail;
-  stepId: string;
-  stepName: string;
-  onClose: () => void;
-}) {
-  const action = useCardAction();
-  const [question, setQuestion] = useState('');
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!question.trim()) return;
-    await action.mutateAsync({
-      cardId: card.cardId,
-      path: `steps/${encodeURIComponent(stepId)}/ask`,
-      body: { question: question.trim() },
-    });
-    toast(L('已送出步驟提問', 'Step question sent'));
-    onClose();
-  }
-
-  return (
-    <Modal
-      title={`${L('步驟提問', 'Step question')} · ${stepName}`}
-      size="narrow"
-      onClose={onClose}
-      foot={
-        <>
-          <button type="button" className="btn" onClick={onClose}>
-            {t('取消')}
-          </button>
-          <button type="submit" form="flow-ask-form" className="btn primary" disabled={action.isPending}>
-            {t('送出')}
-          </button>
-        </>
-      }
-    >
-      <form id="flow-ask-form" className="stack" onSubmit={e => void handleSubmit(e)}>
-        <label>
-          {L('想問什麼', 'Question')}
-          <textarea
-            rows={3}
-            required
-            maxLength={500}
-            value={question}
-            onChange={e => setQuestion(e.target.value)}
-          />
-        </label>
-      </form>
-    </Modal>
-  );
-}
 
 export function FlowStepReportModal({
   card,
@@ -176,27 +116,84 @@ export function FlowStepReportModal({
   );
 }
 
-export function FlowReviseModal({ card, onClose }: { card: CardDetail; onClose: () => void }) {
+export type FlowReviseMode = 'revise' | 'revise-kind' | 'revise-choice';
+
+// 跟舊版 flowRevise 一樣：三個都是「選一個＋寫一行」，打 revise／revise-kind／revise-choice
+export function FlowReviseModal({
+  card,
+  mode,
+  currentKind,
+  onClose,
+}: {
+  card: CardDetail;
+  mode: FlowReviseMode;
+  /** 改判時：最近一次改版原本的性質，預選另一個 */
+  currentKind?: string;
+  onClose: () => void;
+}) {
   const action = useCardAction();
-  const [text, setText] = useState('');
-  const [reason, setReason] = useState('');
+  const kinds: Array<[string, string]> = [
+    ['content', L('內容有改（下一段做到一半會暫停）', 'Content changed (pauses work in progress)')],
+    ['text', L('只改文字（只通知）', 'Wording only (notify)')],
+  ];
+  const conf = {
+    revise: {
+      title: L('上游改版', 'Announce a change'),
+      legend: L('改了什麼性質', 'Kind of change'),
+      options: kinds,
+      pick: 'content',
+      label: L('一行寫改了什麼（下一段會看到）', 'What changed, in one line'),
+      keys: ['kind', 'note'],
+      ok: L('送出改版', 'Send'),
+      done: L('已通知下一段', 'Next stage notified'),
+    },
+    'revise-kind': {
+      title: L('改判這次改版', 'Reclassify the change'),
+      legend: L('改成', 'Change to'),
+      options: kinds,
+      pick: currentKind === 'content' ? 'text' : 'content',
+      label: L('原因', 'Reason'),
+      keys: ['kind', 'reason'],
+      ok: L('改判', 'Reclassify'),
+      done: L('已改判', 'Reclassified'),
+    },
+    'revise-choice': {
+      title: L('上游改版了，怎麼處理', 'Upstream changed: what now'),
+      legend: L('選一個', 'Pick one'),
+      options: [
+        ['continue', L('繼續（照舊版）', 'Continue with the old version')],
+        ['redo', L('重做（照新版，從第一步）', 'Redo with the new version, from the first step')],
+        ['back', L('退回上一段', 'Send back upstream')],
+      ] as Array<[string, string]>,
+      pick: '',
+      label: L('理由（三種都要寫）', 'Reason (required)'),
+      keys: ['choice', 'reason'],
+      ok: L('確定', 'Confirm'),
+      done: L('已處理', 'Done'),
+    },
+  }[mode];
+  const [pick, setPick] = useState(conf.pick);
+  const [note, setNote] = useState('');
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!text.trim()) return;
+    if (!pick || !note.trim()) {
+      toast(L('要選一個、寫一行', 'Pick one and write a line'));
+      return;
+    }
     await action.mutateAsync({
       cardId: card.cardId,
-      path: 'flow-revise',
-      body: { text: text.trim(), reason: reason.trim() },
+      path: mode,
+      body: { [conf.keys[0]]: pick, [conf.keys[1]]: note.trim() },
     });
-    toast(L('已更新需求版本', 'Requirement revised'));
+    toast(conf.done);
     onClose();
   }
 
   return (
     <Modal
-      title={L('修改需求', 'Revise requirement')}
-      size="form"
+      title={conf.title}
+      size="narrow"
       onClose={onClose}
       foot={
         <>
@@ -204,48 +201,82 @@ export function FlowReviseModal({ card, onClose }: { card: CardDetail; onClose: 
             {t('取消')}
           </button>
           <button type="submit" form="flow-revise-form" className="btn primary" disabled={action.isPending}>
-            {t('儲存')}
+            {conf.ok}
           </button>
         </>
       }
     >
       <form id="flow-revise-form" className="stack" onSubmit={e => void handleSubmit(e)}>
-        <label>
-          {L('新版需求內容', 'Updated requirement')}
-          <textarea rows={4} required maxLength={2000} value={text} onChange={e => setText(e.target.value)} />
-        </label>
-        <label>
-          {L('修改原因', 'Reason for revision')}
-          <input maxLength={300} value={reason} onChange={e => setReason(e.target.value)} />
+        <fieldset className="stack">
+          <legend className="small">{conf.legend}</legend>
+          {conf.options.map(([value, label]) => (
+            <label key={value} className="radio-card">
+              <input
+                type="radio"
+                name="pick"
+                value={value}
+                checked={pick === value}
+                required
+                onChange={() => setPick(value)}
+              />{' '}
+              <span>{label}</span>
+            </label>
+          ))}
+        </fieldset>
+        <label className="field">
+          <span>{conf.label}</span>
+          <textarea rows={2} maxLength={300} required value={note} onChange={e => setNote(e.target.value)} />
         </label>
       </form>
     </Modal>
   );
 }
 
+interface StepPerson {
+  participantId: string;
+  name: string;
+  memberType?: string;
+  online?: boolean;
+  busy?: number;
+  duty?: string;
+}
+
+// 跟舊版 flowAssign 一樣：候選人從 steps/:id/people 拿（同角色、扣掉現在做的那位），原因必填，送 { to, reason }
 export function FlowAssignModal({
   card,
   stepId,
   stepName,
-  participants,
+  doerId,
+  doerName,
   onClose,
 }: {
   card: CardDetail;
   stepId: string;
   stepName: string;
-  participants: Participant[];
+  doerId?: string;
+  doerName?: string;
   onClose: () => void;
 }) {
   const action = useCardAction();
-  const [assigneeId, setAssigneeId] = useState(participants[0]?.participantId ?? '');
+  const people = useQuery({
+    queryKey: ['card', card.cardId, 'step-people', stepId],
+    queryFn: () =>
+      api<{ candidates?: StepPerson[] }>(
+        `/api/cards/${encodeURIComponent(card.cardId)}/steps/${encodeURIComponent(stepId)}/people`,
+      ),
+  });
+  const list = (people.data?.candidates ?? []).filter(p => p.participantId !== doerId);
+  const [picked, setPicked] = useState('');
+  const [reason, setReason] = useState('');
+  const to = picked || list[0]?.participantId || '';
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!assigneeId) return;
+    if (!to || !reason.trim()) return;
     await action.mutateAsync({
       cardId: card.cardId,
       path: `steps/${encodeURIComponent(stepId)}/assign`,
-      body: { participantId: assigneeId },
+      body: { to, reason: reason.trim() },
     });
     toast(L('已改派步驟負責人', 'Step assignee updated'));
     onClose();
@@ -261,21 +292,128 @@ export function FlowAssignModal({
           <button type="button" className="btn" onClick={onClose}>
             {t('取消')}
           </button>
-          <button type="submit" form="flow-assign-form" className="btn primary" disabled={action.isPending}>
-            {t('確定')}
+          <button
+            type="submit"
+            form="flow-assign-form"
+            className="btn primary"
+            disabled={action.isPending || !to || !reason.trim()}
+          >
+            {L('改派', 'Reassign')}
           </button>
         </>
       }
     >
       <form id="flow-assign-form" className="stack" onSubmit={e => void handleSubmit(e)}>
-        <label>
-          {t('負責人')}
-          <Select
-            label={t('負責人')}
-            member
-            value={assigneeId}
-            options={participants.map(p => ({ value: p.participantId, label: p.name }))}
-            onChange={setAssigneeId}
+        {doerName && <p>{L(`現在給 @${doerName}`, `Now @${doerName}`)}</p>}
+        {people.isLoading ? (
+          <span>{t('載入中…')}</span>
+        ) : people.error ? (
+          <span role="alert">{people.error.message}</span>
+        ) : list.length ? (
+          <fieldset className="flow-pick">
+            <legend>{L('改給', 'Give it to')}</legend>
+            {list.map(p => (
+              <label key={p.participantId} className="flow-opt">
+                <input
+                  type="radio"
+                  name="to"
+                  value={p.participantId}
+                  checked={to === p.participantId}
+                  onChange={() => setPicked(p.participantId)}
+                />
+                <span className="flow-pick-who">
+                  <b>{p.name}</b>
+                  {p.memberType === 'ai' && <span className="wf-tag sys">AI</span>}
+                </span>
+                <span className="muted small">
+                  {p.online ? L('在線', 'Online') : L('不在線', 'Offline')}
+                  {' · '}
+                  {L(`手上 ${p.busy || 0} 張`, `${p.busy || 0} in progress`)}
+                  {p.duty ? ` · ${p.duty}` : ''}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        ) : (
+          <span>{L('沒有別人可以給', 'Nobody else can take it')}</span>
+        )}
+        <label className="field">
+          <span>
+            {L(
+              '原因（必填，會留在卡片紀錄，也告訴對方）',
+              'Reason (required; kept in the card log and sent to them)',
+            )}
+          </span>
+          <textarea
+            rows={3}
+            maxLength={300}
+            required
+            value={reason}
+            onChange={e => setReason(e.target.value)}
+          />
+        </label>
+      </form>
+    </Modal>
+  );
+}
+
+// 寫原因再送（跟舊版 flowV2Ask 的單欄位一樣）：檢查項目退回、推翻 AI、代勾
+export function FlowReasonModal({
+  title,
+  label,
+  okText,
+  initial = '',
+  pending,
+  onSubmit,
+  onClose,
+}: {
+  title: string;
+  label: string;
+  okText: string;
+  initial?: string;
+  pending?: boolean;
+  onSubmit: (reason: string) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const [reason, setReason] = useState(initial);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!reason.trim()) return;
+    await onSubmit(reason.trim());
+    onClose();
+  }
+
+  return (
+    <Modal
+      title={title}
+      size="narrow"
+      onClose={onClose}
+      foot={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            {t('取消')}
+          </button>
+          <button
+            type="submit"
+            form="flow-reason-form"
+            className="btn primary"
+            disabled={pending || !reason.trim()}
+          >
+            {okText}
+          </button>
+        </>
+      }
+    >
+      <form id="flow-reason-form" className="stack" onSubmit={e => void handleSubmit(e)}>
+        <label className="field">
+          <span>{label}</span>
+          <textarea
+            rows={3}
+            maxLength={500}
+            required
+            value={reason}
+            onChange={e => setReason(e.target.value)}
           />
         </label>
       </form>

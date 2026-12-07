@@ -119,7 +119,8 @@ export function CardReviewSection({
     await action.mutateAsync({
       cardId: card.cardId,
       path: 'review',
-      body: { result: answerOpen, comment: comment.trim() },
+      // 跟舊版 answerFlowReview 一樣帶送審的 version 與 roundId；沒帶 version 伺服器回 409 VERSION_MISMATCH
+      body: { version: r?.version, roundId: r?.roundId, result: answerOpen, comment: comment.trim() },
     });
     toast(answerOpen === 'pass' ? t('已通過審查') : t('已退回修改'));
     setComment('');

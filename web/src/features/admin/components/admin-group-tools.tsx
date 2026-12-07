@@ -252,7 +252,7 @@ export function AdminToolsSection() {
   async function saveTransport() {
     setSaving(true);
     try {
-      await api('/api/ai-tools', { method: 'PUT', body: { transport } });
+      await api('/api/ai-tools/transport', { method: 'PUT', body: { transport } });
       await qc.invalidateQueries({ queryKey: ['admin', 'ai-tools'] });
       toast(L('已儲存 AI 接入模式', 'AI transport saved'));
     } catch (err) {

@@ -6,6 +6,7 @@ import {
   cardDisplayStatus,
   evalTemplateChecks,
   groupFlowColumns,
+  isCardView,
   plainName,
 } from './logic.ts';
 import type { FlowStep } from './types.ts';
@@ -88,4 +89,12 @@ test('buildNewCardBody 正確處理決策卡、人類紀錄與 _manual_ 流程',
   assert.deepEqual(body.options, ['方案 A', '方案 B']);
   assert.equal(body.waitForId, undefined);
   assert.equal(body.flowId, null);
+});
+
+test('isCardView：只有整張卡才寫進快取，回覆審查、加關聯這類部分回應不算', () => {
+  assert.equal(isCardView({ cardId: 'MAIN-1', version: 3, status: '進行中', title: 't' }), true);
+  assert.equal(isCardView({ cardId: 'MAIN-1', result: 'pass', state: 'passed', messageId: 'm1' }), false);
+  assert.equal(isCardView({ cardId: 'MAIN-1', links: { blockedBy: [], blocks: [], related: [] } }), false);
+  assert.equal(isCardView(null), false);
+  assert.equal(isCardView({ ok: true }), false);
 });

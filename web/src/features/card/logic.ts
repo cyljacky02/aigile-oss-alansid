@@ -6,6 +6,17 @@ import type { CardTemplate, FlowStep, TemplateCheckFailure } from './types.ts';
 
 export { canVerifyDone, doneWaiting } from '../../shared/cards/logic.ts';
 
+/**
+ * 卡片動作的回應是不是整張卡（才能寫進看板／詳情快取）。
+ * 回覆審查回 {cardId, result, state}、加關聯回 {cardId, links} 這類只有部分欄位，
+ * 蓋進快取會讓卡片沒有狀態而從看板消失；這種只重抓詳情。
+ */
+export function isCardView(res: unknown): res is Card {
+  if (!res || typeof res !== 'object') return false;
+  const c = res as Partial<Card>;
+  return typeof c.cardId === 'string' && typeof c.version === 'number' && typeof c.status === 'string';
+}
+
 export const ARCHIVE_DAYS = 7;
 const DAY_MS = 86_400_000;
 

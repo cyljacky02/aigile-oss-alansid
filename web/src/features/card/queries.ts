@@ -5,6 +5,7 @@ import { keys } from '../../shared/api/keys';
 import { syncCardsIncremental, upsertCardInCache } from '../../shared/cards';
 import type { NotesBundle } from '../../shared/todo';
 import { toast } from '../../shared/ui/toast';
+import { isCardView } from './logic';
 import type {
   CardDetail,
   CardTemplate,
@@ -78,7 +79,7 @@ export function useCardMutation<TArgs, TRes = CardDetail>(
   return useMutation({
     mutationFn: fn,
     onSuccess: (res, args) => {
-      if (res && typeof res === 'object' && 'cardId' in res) {
+      if (isCardView(res)) {
         upsertCardInCache(queryClient, res as unknown as CardDetail, { keepLinks: options.keepLinks });
       }
       const cid = options.getCardId?.(args, res);

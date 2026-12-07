@@ -150,9 +150,13 @@ export function AdminAccountsSection({
     try {
       await api('/api/admin/transfer', {
         method: 'POST',
-        body: { participantId: p.participantId },
+        body: { toId: p.participantId },
       });
-      await qc.invalidateQueries({ queryKey: keys.projects() });
+      // 交出去的人同時失去平台管理權限（me.platformRole），一起重抓
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: keys.projects() }),
+        qc.invalidateQueries({ queryKey: keys.me(null).slice(0, 2) }),
+      ]);
       toast(L('已交接管理員', 'Admin transferred'));
     } catch (err) {
       toast((err as Error).message);

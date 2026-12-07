@@ -131,7 +131,8 @@ export function CardLinkModal({ card, onClose }: { card: CardDetail; onClose: ()
     await action.mutateAsync({
       cardId: card.cardId,
       path: 'links',
-      body: { targetCardId: id, relation },
+      // 伺服器讀 kind 與 cardId（跟舊版 openLinkModal 一樣）；種類值 blockedBy／blocks／related 相同
+      body: { kind: relation, cardId: id },
     });
     setTargetId('');
     toast(t('已新增關聯'));

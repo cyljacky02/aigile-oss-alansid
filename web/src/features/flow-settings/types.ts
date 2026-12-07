@@ -77,7 +77,7 @@ export interface WorkflowRepoConfig {
   canPushBranch?: boolean;
   diffSource?: 'git' | 'local' | 'none';
   allowContent?: boolean;
-  visibility?: 'git' | 'local' | 'summary';
+  visibility?: 'lines' | 'summary' | 'local';
 }
 
 export interface ProjectWorkflowConfig {

@@ -545,18 +545,36 @@ export function SettingsBasicsSection({
   async function clearChat() {
     const base = `/api/projects/${encodeURIComponent(project.id)}/messages`;
     try {
-      const d = await api<{ count?: number; retainDays?: number }>(base + '/clear-preview');
+      // 跟舊版 clearProjectChat 一樣：則數在 counts 裡，要打專案名稱確認，送出 confirmName
+      const d = await api<{
+        name: string;
+        counts: { messages: number; files: number };
+        recoveryDays: number;
+        canClear?: boolean;
+      }>(base + '/clear-preview');
+      if (!d.canClear) {
+        toast(L('沒有清空群聊的權限', 'You cannot clear this conversation'));
+        return;
+      }
       const ok = await confirmDialog({
         title: L('清空群聊？', 'Clear project chat?'),
-        message: L(
-          `會清空這個專案的 ${d.count ?? 0} 則群聊訊息（在復原期內可還原）。`,
-          `This will clear ${d.count ?? 0} messages in this project (recoverable during the retention period).`,
-        ),
+        message:
+          L(
+            `將清空 ${d.counts.messages} 則訊息與 ${d.counts.files} 個檔案。`,
+            `Clear ${d.counts.messages} messages and ${d.counts.files} files. `,
+          ) +
+          (d.recoveryDays
+            ? L(`可在 ${d.recoveryDays} 天內復原。`, `They can be restored for ${d.recoveryDays} days.`)
+            : L(
+                '復原期為零天，刪除後無法復原。',
+                'Recovery is set to zero days. This deletion cannot be undone.',
+              )),
+        expectText: d.name,
         confirmText: L('清空群聊', 'Clear project chat'),
         danger: true,
       });
       if (!ok) return;
-      await api(base + '/clear', { method: 'POST', body: {} });
+      await api(base + '/clear', { method: 'POST', body: { confirmName: d.name } });
       await qc.invalidateQueries({ queryKey: keys.messages() });
       toast(L('已清空群聊', 'Project chat cleared'));
     } catch (err) {

@@ -1,20 +1,77 @@
 // 程式庫設定彈窗（openRepoEditor：程式庫網址、分支、差異來源、推分支權限）
 import { useState, type FormEvent } from 'react';
+import { useProjects } from '../../../shared/api/queries';
 import { L, t } from '../../../shared/i18n';
 import { Modal } from '../../../shared/ui/modal';
 import { Select } from '../../../shared/ui/select';
 import { toast } from '../../../shared/ui/toast';
 import { useSaveWorkflowRepos } from '../queries';
-import type { WorkflowRepoConfig } from '../types';
+import type { ProjectWorkflowConfig, WorkflowRepoConfig } from '../types';
+
+type ProjectRepos = {
+  id: string;
+  repo?: { url: string; branch?: string } | null;
+  repositories?: { url: string; branch?: string; name?: string; primary?: boolean }[];
+};
 
 export function RepoEditorModal({
   project,
   projectName,
+  workflow,
+  onClose,
+}: {
+  project: string;
+  projectName: string;
+  workflow: ProjectWorkflowConfig;
+  onClose: () => void;
+}) {
+  const projects = useProjects();
+  const p = (projects.data?.items as ProjectRepos[] | undefined)?.find(x => x.id === project);
+  if (!p) {
+    return (
+      <Modal title={`${L('程式庫設定', 'Repositories')} · ${projectName}`} size="form" onClose={onClose}>
+        <p className={projects.error ? 'error' : 'muted'}>
+          {projects.error ? (projects.error as Error).message : t('載入中…')}
+        </p>
+      </Modal>
+    );
+  }
+  // 名稱、連結、分支、主要以專案程式庫為準（跟舊版 openRepoEditor 一樣）；流程裡記的審查設定依網址併進來，沒記的用舊版流程編輯器的預設
+  const flowRepos = workflow.repositories ?? [];
+  const initialRepos: WorkflowRepoConfig[] = (
+    p.repositories || (p.repo ? [{ ...p.repo, name: '', primary: true }] : [])
+  ).map(r => ({
+    canPushBranch: false,
+    diffSource: 'none',
+    allowContent: false,
+    visibility: 'local',
+    ...flowRepos.find(x => x.url === r.url),
+    url: r.url,
+    branch: r.branch ?? '',
+    name: r.name ?? '',
+    primary: !!r.primary,
+  }));
+  return (
+    <RepoEditorForm
+      project={project}
+      projectName={projectName}
+      workflow={workflow}
+      initialRepos={initialRepos}
+      onClose={onClose}
+    />
+  );
+}
+
+function RepoEditorForm({
+  project,
+  projectName,
+  workflow,
   initialRepos,
   onClose,
 }: {
   project: string;
   projectName: string;
+  workflow: ProjectWorkflowConfig;
   initialRepos: WorkflowRepoConfig[];
   onClose: () => void;
 }) {
@@ -37,7 +94,13 @@ export function RepoEditorModal({
   }
 
   function removeRepo(index: number) {
-    setRepos(prev => prev.filter((_, i) => i !== index));
+    setRepos(prev => {
+      const next = prev.filter((_, i) => i !== index);
+      // 移除的是主要程式庫就把主要交給下一個（跟舊版一樣），不然存檔會被擋「請選一個主要程式庫」
+      return prev[index]?.primary && next.length
+        ? next.map((r, i) => ({ ...r, primary: i === index % next.length }))
+        : next;
+    });
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -50,7 +113,11 @@ export function RepoEditorModal({
         name: (r.name ?? '').trim(),
       }))
       .filter(r => r.url);
-    await saveMutation.mutateAsync(cleaned);
+    try {
+      await saveMutation.mutateAsync({ items: cleaned, workflow });
+    } catch {
+      return; // onError 已顯示錯誤，彈窗留著讓人改
+    }
     toast(t('已儲存程式庫設定'));
     onClose();
   }
