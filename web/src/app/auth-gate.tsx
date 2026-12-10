@@ -18,28 +18,30 @@ import {
 } from '../shared/auth/store';
 import { t } from '../shared/i18n';
 import { confirmDialog } from '../shared/ui/confirm';
-import { JoinPage } from '../features/login/pages/join-page';
+import { JoinPage, MustChangePage } from '../features/login';
 import { parseRoute } from './shell/logic';
 import { canKbTour, startHelpTour, type TourContext } from '../shared/tour';
 import { CardDrawer } from '../features/card';
-import { enterProject, setFilters } from '../features/board/work/store';
+import { enterProject, setFilters } from '../features/board';
 import { ProjectSettingsShell, TeamPage } from '../features/settings';
 import { RecoveryModal, SetupWizardModal } from '../features/admin';
 import { FilesPage } from '../features/docs';
 import { HelpPage, ReleasesPage } from '../features/help';
-import { MessagesScreen } from './messages-screen';
-import { MyAiScreen } from './my-ai-screen';
-import { AdminScreen } from './admin-screen';
-import { MustChangePage } from '../features/login/pages/must-change-page';
 import { useProjects } from '../shared/api/queries';
-import { BoardPages } from './board-pages';
+import { lazyPage } from '../shared/lazy';
 import { Boot } from './boot';
-import { OverviewScreen } from './overview-screen';
 import { loginCode, switchCode } from './qr';
 import { Shell } from './shell/shell';
 import { TeamTodoLink } from './shell/team-todo-link';
 import { routePath } from './shell/logic';
-import { WorkScreen } from './work-screen';
+
+// 各頁畫面用到才下載（外框 #page-work 那層負責載入中與出錯）
+const BoardPages = lazyPage(() => import('./board-pages').then(m => m.BoardPages));
+const WorkScreen = lazyPage(() => import('./work-screen').then(m => m.WorkScreen));
+const OverviewScreen = lazyPage(() => import('./overview-screen').then(m => m.OverviewScreen));
+const MyAiScreen = lazyPage(() => import('./my-ai-screen').then(m => m.MyAiScreen));
+const MessagesScreen = lazyPage(() => import('./messages-screen').then(m => m.MessagesScreen));
+const AdminScreen = lazyPage(() => import('./admin-screen').then(m => m.AdminScreen));
 
 const BOOT_RETRY = 'aigile-boot-retry'; // 啟動失敗自動重試的次數（這個分頁）
 const isAuthFail = (e: ApiError) =>
@@ -94,6 +96,9 @@ function AuthenticatedApp({ me }: { me: Me }) {
   const amAdmin = isAdminOf(projData, me.participantId);
   const projects = useMemo(() => projData?.items ?? [], [projData?.items]);
   const [hashCardId, setHashCardId] = useState<string | null>(readHashCardId);
+  // 卡片抽屜第一次打開才載入，之後一直掛著（關掉再開時保留抽屜裡的狀態，跟原本一樣）
+  const [drawerUsed, setDrawerUsed] = useState(hashCardId !== null);
+  if (hashCardId !== null && !drawerUsed) setDrawerUsed(true);
   const [recoveryProj, setRecoveryProj] = useState<string | null>(null);
   // 預設管理員改完帳密後的第一次設定引導（伺服器做完才會把旗標拿掉）
   const [wizard, setWizard] = useState(!!me.setupWizard);
@@ -291,12 +296,14 @@ function AuthenticatedApp({ me }: { me: Me }) {
           return undefined;
         }}
       </Shell>
-      <CardDrawer
-        cardId={hashCardId}
-        me={me}
-        onClose={() => openCard(null)}
-        onSelectCard={id => openCard(id)}
-      />
+      {drawerUsed && (
+        <CardDrawer
+          cardId={hashCardId}
+          me={me}
+          onClose={() => openCard(null)}
+          onSelectCard={id => openCard(id)}
+        />
+      )}
       {wizard && <SetupWizardModal onClose={() => setWizard(false)} />}
       {recoveryProj !== null && (
         <RecoveryModal projectId={recoveryProj} onClose={() => setRecoveryProj(null)} />
