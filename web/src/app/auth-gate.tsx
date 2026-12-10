@@ -43,6 +43,30 @@ const MyAiScreen = lazyPage(() => import('./my-ai-screen').then(m => m.MyAiScree
 const MessagesScreen = lazyPage(() => import('./messages-screen').then(m => m.MessagesScreen));
 const AdminScreen = lazyPage(() => import('./admin-screen').then(m => m.AdminScreen));
 
+// 已登入：趣 /api/me 還在路上，先抓網址對應的畫面（專案列表還沒來，用網址裡的代號猜；猜錯只是多抓一包）
+function preloadFirstScreen() {
+  if (!getToken()) return;
+  const slug = location.pathname.split('/')[2] ?? '';
+  const { view, page } = parseRoute(location.pathname, [{ id: slug, name: slug, slug }], [slug]);
+  const inProject = view !== 'hub' && view !== 'cross';
+  const screen =
+    page === 'hub' || page === 'inbox'
+      ? BoardPages
+      : page === 'messages'
+        ? MessagesScreen
+        : page === 'myai'
+          ? MyAiScreen
+          : page === 'perm'
+            ? AdminScreen
+            : page === 'work' && inProject
+              ? WorkScreen
+              : page === 'overview' && inProject
+                ? OverviewScreen
+                : null;
+  void screen?.preload().catch(() => {}); // 抓不到就算了，真的畫的時候再由 LoadBoundary 處理
+}
+preloadFirstScreen();
+
 const BOOT_RETRY = 'aigile-boot-retry'; // 啟動失敗自動重試的次數（這個分頁）
 const isAuthFail = (e: ApiError) =>
   e.status === 401 || e.code === 'INVALID_TOKEN' || e.code === 'TOKEN_EXPIRED';

@@ -10,12 +10,12 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const KB = 1000;
-// 2026-12 量到：入口 607 kB（gzip 213）、首頁 741（261）、訊息頁 739（263）；上限多留約 8%
+// 2026-12 量到：入口 603 kB（gzip 196，3 個檔）、首頁 734（243）、訊息頁 730（243）；上限多留約 8–10%
 // 首頁與訊息頁的數字含入口（登入後打開那一頁總共要下載的量）
 const BUDGET = {
-  entry: { raw: 660 * KB, gzip: 230 * KB },
-  'src/app/board-pages.tsx': { raw: 800 * KB, gzip: 285 * KB },
-  'src/app/messages-screen.tsx': { raw: 800 * KB, gzip: 285 * KB },
+  entry: { raw: 660 * KB, gzip: 215 * KB },
+  'src/app/board-pages.tsx': { raw: 800 * KB, gzip: 265 * KB },
+  'src/app/messages-screen.tsx': { raw: 800 * KB, gzip: 265 * KB },
 };
 
 let build;
@@ -51,8 +51,15 @@ try {
     return seen;
   };
   const total = files => [...files].reduce((s, f) => ({ raw: s.raw + sizeOf(f).raw, gzip: s.gzip + sizeOf(f).gzip }), { raw: 0, gzip: 0 });
-  const entryKey = Object.keys(manifest).find(k => manifest[k].isEntry);
-  const entry = closure(entryKey);
+  // 入口：index.html 實際載入的 /assets/*.js（合併過的 chunk 不一定標 isEntry），再沿著靜態 import 走
+  const keyOfFile = Object.fromEntries(Object.entries(manifest).map(([k, v]) => [v.file, k]));
+  const html = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
+  const entry = new Set();
+  for (const [, file] of html.matchAll(/<script[^>]+src="\/(assets\/[^"]+\.js)"/g)) {
+    if (keyOfFile[file]) closure(keyOfFile[file], entry);
+    else entry.add(file);
+  }
+  if (!entry.size) throw new Error('index.html 裡找不到 /assets/*.js');
   const report = { entry: entry };
   for (const key of Object.keys(BUDGET)) {
     if (key === 'entry') continue;
