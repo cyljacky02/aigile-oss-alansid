@@ -5,6 +5,31 @@ import { call, openApp, setup } from './board-helpers';
 import { test } from './server';
 
 const MESSAGES_CHUNK = /\/assets\/messages-screen-[\w-]+\.js$/;
+const APP_SHELL_CHUNK = /\/assets\/app-shell-[\w-]+\.js$/;
+
+/** 記下這一頁要過的 /assets/*.js */
+function scriptRequests(page: Page) {
+  const paths: string[] = [];
+  page.on('request', r => {
+    const { pathname } = new URL(r.url());
+    if (pathname.startsWith('/assets/') && pathname.endsWith('.js')) paths.push(pathname);
+  });
+  return paths;
+}
+
+/** 等閒置預抓跑完：已經抓過訊息頁、而且 1.5 秒沒有新的程式檔 */
+async function waitForIdlePreload(page: Page, paths: string[]) {
+  await expect
+    .poll(
+      async () => {
+        const n = paths.length;
+        await page.waitForTimeout(1500);
+        return paths.length === n && paths.some(p => MESSAGES_CHUNK.test(p));
+      },
+      { timeout: 40_000, intervals: [0] },
+    )
+    .toBe(true);
+}
 
 async function countLoads(page: Page) {
   let loads = 0;
@@ -42,6 +67,111 @@ test('a chunk that keeps failing shows a reload button instead of reloading fore
   // 別的頁照常能開
   await page.getByTestId('nav-overview').first().click();
   await expect(failed).toHaveCount(0);
+});
+
+test('without sessionStorage a failing chunk shows the reload button instead of reloading forever', async ({
+  page,
+  server,
+}) => {
+  await setup(server);
+  // 無痕視窗、擋網站資料、配額滿：sessionStorage 寫不進去，記不住「剛剛重整過」
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
+      if (this === window.sessionStorage) throw new DOMException('blocked', 'SecurityError');
+      return set.call(this, key, value);
+    };
+  });
+  await page.route(MESSAGES_CHUNK, route => route.fulfill({ status: 404, body: 'Not found' }));
+  await openApp(page, server, '/p/main/overview');
+  const loads = await countLoads(page);
+  await page.getByTestId('nav-messages').first().click();
+  const failed = page.getByTestId('page-load-failed');
+  await expect(failed).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  expect(loads()).toBe(0); // 記不住就不自動重整，讓使用者自己按
+});
+
+test('idle preloading in a browser tab never downloads the installed-app shell', async ({ page, server }) => {
+  test.setTimeout(60_000);
+  await setup(server);
+  const paths = scriptRequests(page);
+  await openApp(page, server, '/p/main/overview');
+  await waitForIdlePreload(page, paths);
+  expect(paths.filter(p => APP_SHELL_CHUNK.test(p))).toEqual([]);
+});
+
+test('the /chats screen is styled in a browser tab without the installed-app shell', async ({
+  page,
+  server,
+}) => {
+  await setup(server);
+  // 省流量模式不閒置預抓：畫面只能靠自己那包的樣式
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'connection', { value: { saveData: true }, configurable: true }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page, server, '/chats');
+  // 標頭的樣式寫在裝起來的 app 的 app.css（v2.0.9 全站都有載）
+  await expect(page.locator('[data-testid=chats] .ax-head')).toHaveCSS('display', 'flex');
+});
+
+test('the narrow members list does not change layout when other screens finish downloading', async ({
+  page,
+  server,
+}) => {
+  test.setTimeout(60_000);
+  await setup(server);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // 手機畫面的樣式晚到（慢網路）：成員清單第一眼和全部下載完要一樣（跟 v2.0.9 一樣）
+  await page.route(/\/assets\/mobile-[\w-]+\.css$/, async route => {
+    await new Promise(done => setTimeout(done, 4000));
+    await route.continue();
+  });
+  const paths = scriptRequests(page);
+  await openApp(page, server, '/members');
+  const list = page.locator('.pm-split .pm-list');
+  await expect(list).toBeVisible();
+  const box = () => list.evaluate(el => Math.round(el.getBoundingClientRect().height));
+  const first = await box();
+  await waitForIdlePreload(page, paths);
+  await page.waitForTimeout(4500);
+  expect(await box()).toBe(first);
+});
+
+test('a direct link starts downloading its page before /api/me answers', async ({ browser, server }) => {
+  test.setTimeout(90_000);
+  const { token } = await setup(server);
+  const cases: [string, RegExp][] = [
+    ['/p/main/team', /\/assets\/team-page-[\w-]+\.js$/],
+    ['/p/main/files', /\/assets\/files-page-[\w-]+\.js$/],
+    ['/p/main/settings', /\/assets\/project-settings-shell-[\w-]+\.js$/],
+    ['/help', /\/assets\/help-page-[\w-]+\.js$/],
+    ['/releases', /\/assets\/releases-page-[\w-]+\.js$/],
+  ];
+  const early = new Set<string>();
+  for (const [path, chunk] of cases) {
+    const context = await browser.newContext({ locale: 'zh-TW' });
+    await context.addInitScript(t => {
+      localStorage.setItem('aigile-lang', 'zh');
+      localStorage.setItem('aigile-switch-token', t);
+    }, token);
+    let seen = false;
+    context.on('request', r => {
+      if (chunk.test(new URL(r.url()).pathname)) seen = true;
+    });
+    // 先把 /api/me 壓著：頁面的程式要在它回來之前就開始抓
+    await context.route('**/api/me', async route => {
+      for (let i = 0; i < 60 && !seen; i++) await new Promise(done => setTimeout(done, 50));
+      if (seen) early.add(path);
+      await route.continue();
+    });
+    const page = await context.newPage();
+    await page.goto(server.url + path);
+    await expect(page.getByTestId('app')).toBeVisible({ timeout: 20_000 });
+    await context.close();
+  }
+  expect([...early]).toEqual(cases.map(([path]) => path));
 });
 
 test('@ mention from the team page reaches the composer even while the messages page is still downloading', async ({

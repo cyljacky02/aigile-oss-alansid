@@ -46,8 +46,8 @@ const MessagesScreen = lazyPage(() => import('./messages-screen').then(m => m.Me
 const AdminScreen = lazyPage(() => import('./admin-screen').then(m => m.AdminScreen));
 const ChatsScreen = lazyPage(() => import('./mobile/chats-screen').then(m => m.ChatsScreen));
 const MyCardsScreen = lazyPage(() => import('./mobile/my-cards-screen').then(m => m.MyCardsScreen));
-// 裝起來的 app（手機主畫面、獨立視窗）整套另外一包，用瀏覽器開網站的人不用下載
-const AppShell = lazyPage(() => import('./installed/app-shell').then(m => m.AppShell));
+// 裝起來的 app（手機主畫面、獨立視窗）整套另外一包，用瀏覽器開網站的人不用下載（閒置預抓也跳過；app 模式開頁時由 preloadFirstScreen 抓）
+const AppShell = lazyPage(() => import('./installed/app-shell').then(m => m.AppShell), { idle: false });
 
 // 已登入：趁 /api/me 還在路上，先抓網址對應的畫面（專案列表還沒來，用網址裡的代號猜；猜錯只是多抓一包）
 const FIRST_SCREEN: Partial<Record<Page, { preload: () => Promise<unknown> }>> = {
@@ -60,6 +60,11 @@ const FIRST_SCREEN: Partial<Record<Page, { preload: () => Promise<unknown> }>> =
   mine: MyCardsScreen,
   work: WorkScreen,
   overview: OverviewScreen,
+  team: TeamPage,
+  files: FilesPage,
+  settings: ProjectSettingsShell,
+  help: HelpPage,
+  releases: ReleasesPage,
 };
 function preloadFirstScreen() {
   if (!getToken()) return;

@@ -11,8 +11,12 @@ type Preload = { preload: () => Promise<unknown> };
 
 const loaders: (() => Promise<unknown>)[] = [];
 
-export function lazyPage<T extends AnyComponent>(load: () => Promise<T>): LazyExoticComponent<T> & Preload {
-  loaders.push(load);
+/** idle: false＝不在閒置時預抓（只有裝起來的 app 才用得到的外框，用瀏覽器開網站的人不該下載）；.preload() 照樣可以用 */
+export function lazyPage<T extends AnyComponent>(
+  load: () => Promise<T>,
+  { idle = true }: { idle?: boolean } = {},
+): LazyExoticComponent<T> & Preload {
+  if (idle) loaders.push(load);
   return Object.assign(
     lazy(() => load().then(c => ({ default: c }))),
     { preload: load },

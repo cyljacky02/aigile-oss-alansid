@@ -1,14 +1,12 @@
 // 延後載入的畫面、彈窗出錯時的接手處（React 錯誤邊界只能用 class 寫）
 // - page：整頁區。程式檔抓不到（多半是部署了新版、這個分頁還是舊的）就自動重新整理一次；
-//   30 秒內又失敗就不再重整，改顯示「載入失敗」與重新整理按鈕，避免一直重整
+//   30 秒內又失敗、或瀏覽器記不住剛剛重整過（reload-guard.ts），就不再重整，改顯示「載入失敗」與重新整理按鈕，避免一直重整
 // - overlay：彈窗、抽屜。不自動重整（訊息草稿沒有存起來，重整會不見），用提示附「重新整理」讓使用者自己按
 import { Component, type ReactNode } from 'react';
 import { sessionStore } from '../auth/store';
 import { L, t } from '../i18n';
+import { shouldAutoReload } from './reload-guard';
 import { toast } from './toast';
-
-const RELOAD_KEY = 'aigile-chunk-reload';
-const RELOAD_GAP = 30_000;
 
 /** 動態 import 抓不到程式檔（Chrome／Firefox／Safari 的訊息各不相同） */
 export function isChunkLoadError(error: unknown): boolean {
@@ -18,11 +16,9 @@ export function isChunkLoadError(error: unknown): boolean {
   );
 }
 
-/** 30 秒內第一次失敗才自動重整；回 true 表示已經在重整 */
+/** 30 秒內第一次失敗、而且記得住這次重整才自動重整；回 true 表示已經在重整 */
 export function reloadOnceForNewVersion(now = Date.now()): boolean {
-  const last = Number(sessionStore.get(RELOAD_KEY)) || 0;
-  if (now - last < RELOAD_GAP) return false;
-  sessionStore.set(RELOAD_KEY, String(now));
+  if (!shouldAutoReload(sessionStore, now)) return false;
   location.reload();
   return true;
 }
