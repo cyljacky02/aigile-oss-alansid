@@ -108,6 +108,7 @@ const handle = createApp({
     flowTestOrigin,
     flowFetch: nodeModelFetch({ hosted: flowNet !== 'lan', stream: true }),
     masterKey: process.env.AIGILE_MASTER_KEY, // 雲端 AI 的金鑰加密用；沒設就自動產生，存在 DATA_DIR/docs/_secrets（不在資料庫裡）
+    vapidPublicKey: process.env.VAPID_PUBLIC_KEY, vapidPrivateKey: process.env.VAPID_PRIVATE_KEY, vapidSubject: process.env.VAPID_SUBJECT, // 推播通知：兩把金鑰都設才開
     humanTokenTtlHours: process.env.HUMAN_TOKEN_TTL_HOURS,
     fileTtlHours: process.env.FILE_TTL_HOURS,
     fileMaxTotalMb: process.env.FILE_MAX_TOTAL_MB,

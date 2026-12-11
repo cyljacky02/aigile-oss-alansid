@@ -34,6 +34,7 @@ import { registerKbPages } from './kb-pages.js'; // 知識頁、整理卡
 import { registerLauncher } from './launcher.js';
 import { registerFlowExt } from './flow-ext.js';
 import { registerHumanIntros } from './human-intros.js';
+import { pushContent, registerPush } from './push.js';
 import { registerCardTiming } from './card-timing.js';
 import { registerReviews } from './reviews.js'; // 審查者
 import { registerCardTemplates } from './card-templates.js'; // 專案級卡片範本
@@ -238,6 +239,7 @@ export function createApp({ db, docText, apiRefText = '', flowsText = '', releas
   };
   let lastRealtimeAt = null, lastRealtimeFailed = false;
   let cloudApi = null;
+  let pushApi = null;
   let forceStopApi = null;
   function ringDoorbell(ids, at, info = {}) {
     const recipients = [...new Set(ids)];
@@ -263,6 +265,13 @@ export function createApp({ db, docText, apiRefText = '', flowsText = '', releas
     bellPending.add(p);
   }
   const flushBells = () => Promise.allSettled([...bellPending]);
+  // 要你回覆的人類推播到他開了通知的裝置（背景送，不擋回應）
+  function pushAsked({ ids, project, ...message }) {
+    if (!pushApi || !ids.length) return;
+    const row = project ? projectRows.find(r => r.id === project) : null;
+    const projectPath = project ? `/p/${encodeURIComponent(row?.slug || project)}` : '/cross';
+    background(pushApi.notify(ids, pushContent({ ...message, projectName: row?.name || '', projectPath })));
+  }
   // 內建即時通道：只推給「連著、而且看得到」的人，只帶 ID；內容照舊由 API 依專案隔離給
   async function liveViewers(people, workspace) {
     const ids = live?.connectedIds(workspace) || [];
@@ -1025,6 +1034,7 @@ export function createApp({ db, docText, apiRefText = '', flowsText = '', releas
       throw e;
     }
     ringDoorbell([...recipientIds].filter(rid => people.get(rid)?.kind === 'ai' && needsWake(ask ? ask.includes(rid) : null, reasons.get(rid) || [], text)), createdAt, { messageId: id, authorId: me.id, workspace }); // B
+    pushAsked({ ids: [...recipientIds].filter(rid => ask?.includes(rid) && people.get(rid)?.kind === 'human'), messageId: id, text, requestId, authorName: me.name, project });
     if (live) await liveMessage(people, { id, project, created_at: createdAt, workspace_id: workspace }, [...recipientIds]).catch(e => console.error('live push failed:', e.message));
     if (inferState(text) === 'waiting') teamCache = { at: 0, data: null }; // 新的 [需確認] 馬上出現在收件匣與「要你處理」（不等 60 秒快取）
     if (replyTo && me.kind === 'human') {
@@ -1318,13 +1328,20 @@ export function createApp({ db, docText, apiRefText = '', flowsText = '', releas
     for (const r of rows) await db.run('UPDATE participants SET token = ? WHERE id = ? AND token = ?', await tokenKey(r.token), r.id, r.token);
     if (rows.length) { invalidatePeople(); console.log(`已把 ${rows.length} 個舊的登入碼／AI Token 改存雜湊`); }
   }
+  // 「還沒有任何人類才給管理員」的寫入要排隊。Postgres 兩個交易同時跑時看不到彼此還沒提交的人，
+  // 光靠條件式 INSERT 會兩位都當第一位；先搶同一個 key，後到的等前一個提交完才往下查
+  const asFirstHuman = stmts => db.batch([
+    ["INSERT INTO app_settings (key, value) VALUES ('first_human_lock', '1') ON CONFLICT(key) DO UPDATE SET value = '1'", []],
+    ...stmts,
+    ["DELETE FROM app_settings WHERE key = 'first_human_lock'", []],
+  ]);
   async function ensureDefaultAdmin() {
     const activeHuman = () => db.get("SELECT 1 AS x FROM participants WHERE kind = 'human' AND status = 'active' LIMIT 1");
     if (await activeHuman()) return;
     const id = randId('p'), ts = nowIso();
     try {
       // 管理員、帳密和首次設定必須一起寫入，失敗時才能完整重試。
-      await db.batch([
+      await asFirstHuman([
         [`INSERT INTO participants (id, kind, name, role, code, token, token_expires_at, created_at, updated_at, last_seen_at, projects, is_admin, platform_role)
           SELECT ?,?,?,?,?,?,?,?,?,?,?,1,'admin' WHERE NOT EXISTS (SELECT 1 FROM participants WHERE kind = 'human' AND status = 'active')`,
         [id, 'human', '管理員', '', await newCode(), await tokenKey(newToken()), Date.now() + HUMAN_TOKEN_TTL_MS, ts, ts, 0, PROJECTS.join(',')]],
@@ -1367,12 +1384,12 @@ export function createApp({ db, docText, apiRefText = '', flowsText = '', releas
     const ts = nowIso();
     invalidatePeople();
     // 新加入的人類：群組裡第一位（建立者）預設所有專案；之後加入的預設沒有專案，只看得到「全部專案」，等被指派
-    // 「是不是第一位」在同一條 INSERT 裡判斷，兩人同時建群只有一位拿到所有專案
-    await db.run(`INSERT INTO participants (id, kind, name, role, code, token, token_expires_at, created_at, updated_at, last_seen_at, projects, is_admin, platform_role)
+    // 「是不是第一位」在同一條 INSERT 裡判斷，加上排隊，兩人同時建群只有一位拿到所有專案
+    await asFirstHuman([[`INSERT INTO participants (id, kind, name, role, code, token, token_expires_at, created_at, updated_at, last_seen_at, projects, is_admin, platform_role)
       SELECT ?,?,?,?,?,?,?,?,?,?, CASE WHEN EXISTS (SELECT 1 FROM participants WHERE kind = 'human' AND status = 'active') THEN '' ELSE ? END,
         CASE WHEN EXISTS (SELECT 1 FROM participants WHERE kind = 'human' AND status = 'active') THEN 0 ELSE 1 END,
         CASE WHEN EXISTS (SELECT 1 FROM participants WHERE kind = 'human' AND status = 'active') THEN 'none' ELSE 'admin' END`,
-    id, 'human', name, role, await newCode(), await tokenKey(token), Date.now() + HUMAN_TOKEN_TTL_MS, ts, ts, Date.now(), PROJECTS.join(','));
+    [id, 'human', name, role, await newCode(), await tokenKey(token), Date.now() + HUMAN_TOKEN_TTL_MS, ts, ts, Date.now(), PROJECTS.join(',')]]]);
     if (jb) jb.n++; // 成功建立才算一次
     if (cred) {
       try { await login.saveCred(id, cred.username, cred.password); }
@@ -5246,6 +5263,7 @@ ${ending}`;
   handle.cloudDrain = opts => cloudApi.drain({ maxSteps: 100, ...opts }); // 測試用：把排好的雲端 AI 跑完
   const cardsApi = registerCards({ projectBoard, workspaceOf, flowWarning: p => workflow.warningText(p), route: cardRoute, searchQuota, cardKey, cardSeqByKey, createMessage, readCardReturn, storeCardReturnFile, checkFiles, filesText: (note, files) => filesText(note, files).slice(0, MAX_TEXT), isolatedFrom, canSeeMessage, reviewOf: (c, ctx) => reviewsApi.reviewOf(c, ctx), uploadsOf: (c, ctx) => reviewsApi.uploadsOf(c, ctx), workflowOf: (c, ctx, me) => approvalsApi.cardWorkflow(c, ctx, null, me), flowViews: approvalsApi.flowViews, flowSeqs: approvalsApi.flowSeqs, flowManaged: approvalsApi.flowManaged, syncFlow: approvalsApi.syncFlow, createFlowLock: flowV2Api.createFlowLock, manualFlowStatus: flowV2Api.manualFlowStatus, assertWritable, cardTemplates: cardTemplatesApi, archiveEveryMs: config.archiveEveryMs !== undefined && config.archiveEveryMs !== '' ? Number(config.archiveEveryMs) : 10 * 60_000, archivedCountMs: config.archivedCountMs !== undefined && config.archivedCountMs !== '' ? Number(config.archivedCountMs) : 5 * 60_000, projectName: id => nameOf(id), PROJECTS, projectsOf, projectFilter, db, ApiError, invalid, readJson, peopleMap, randId, nowIso, parseLimit, invalidatePeople: invalidateTeam, cardStaleHours: config.cardStaleHours, boardLimit: BOARD_LIMIT });
   // 審查者：設定能改的人跟知識庫一樣（管理員或這個專案的 leader）
+  pushApi = registerPush({ route, db, config, readJson, invalid, requireHuman, ApiError, randId, nowIso, fetchImpl: config.pushFetch });
   const introSummaries = registerHumanIntros({ route, db, readJson, invalid, requireHuman, assertWritable, projectsOf, nowIso, peopleMap, adminOf, loadLeaders, randId, ApiError, readRole, loadProjectRoles, projEvent, invalidatePeople });
   const legacyStages = registerFlowStage({ route, db, approvals: approvalsApi, cardSeqByKey: seqOfCardId,
     cardKey: c => cardKey(c) || `C-${c.seq + 100}`, projectsOf, isManager: kbManager, assertWritable, roIn,

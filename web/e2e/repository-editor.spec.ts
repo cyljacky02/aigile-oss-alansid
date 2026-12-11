@@ -39,6 +39,11 @@ test('程式庫設定：拖曳排序、主要程式庫遞補、儲存讀取金�
   await expect
     .poll(async () => (await saved()).map(r => [r.name, r.primary, r.hasReadKey]))
     .toEqual([['Backend', true, true]]);
+  // 不用重新整理：欄位清空、顯示已設定、畫面沒有未儲存的變更
+  const key = rows.locator('input[name=readKey]');
+  await expect(key).toHaveValue('');
+  await expect(key).toHaveAttribute('placeholder', /已設定/);
+  await expect(page.locator('#repo-form [data-settings-save]')).toBeDisabled();
 
   await page.reload();
   await expect(rows.locator('input[name=readKey]')).toHaveValue('');

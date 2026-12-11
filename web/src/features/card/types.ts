@@ -1,4 +1,5 @@
 // 看板乙（卡片抽屜、建卡、範本、流程步驟、審查與看比較）專用型別
+import type { RepoComparison } from '../../shared/ui/compare-links';
 import type { Card, CardLinks, ParticipantRef } from '../../shared/cards';
 
 export interface CardLogEntry {
@@ -75,6 +76,8 @@ export interface CardReview {
   roundId?: string;
   version?: string;
   branch?: string;
+  compareUrl?: string | null;
+  comparisons?: RepoComparison[];
   requestedAt?: string;
   requestedBy?: ReviewPerson;
   reviewers?: ReviewPerson[];

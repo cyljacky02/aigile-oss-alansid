@@ -22,9 +22,10 @@ import { DelegationSection } from './personal/delegation-section';
 import { DevicesModal } from './personal/devices-modal';
 import { IntroSection } from './personal/intro-section';
 import { MyProjectsPane } from './personal/my-projects';
+import { NotifySection } from './personal/notify-section';
 import type { InviteResult } from '../types';
 
-type SettingsTab = 'look' | 'messages' | 'me' | 'delegation' | 'proj' | 'acct';
+type SettingsTab = 'look' | 'messages' | 'notify' | 'me' | 'delegation' | 'proj' | 'acct';
 const TAB_KEY = 'aigile-switch-set-tab';
 const ONLY_MINE_KEY = 'aigile-switch-only-mine';
 
@@ -36,6 +37,7 @@ const ICONS: Record<SettingsTab, ReactNode> = {
     </>
   ),
   messages: <path d="M4 5h16v11H8l-4 3z" />,
+  notify: <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" />,
   me: (
     <>
       <circle cx="12" cy="8" r="3.5" />
@@ -55,6 +57,7 @@ const ICONS: Record<SettingsTab, ReactNode> = {
 const tabNames = (): Array<[SettingsTab, string]> => [
   ['look', L('外觀', 'Appearance')],
   ['messages', L('訊息', 'Messages')],
+  ['notify', L('通知', 'Notifications')],
   ['me', L('個人資料', 'Profile')],
   ['delegation', L('代理同意', 'Delegate approvals')],
   ['proj', L('我的專案', 'My projects')],
@@ -95,7 +98,9 @@ export function PersonalSettingsModal({
     me.memberType === 'human' &&
     !!me.projects?.length &&
     me.projects.every(id => me.readOnlyIn?.includes(id));
-  const tabs = tabNames().filter(([k]) => k !== 'delegation' || me.memberType === 'human');
+  const tabs = tabNames().filter(
+    ([k]) => (k !== 'delegation' && k !== 'notify') || me.memberType === 'human',
+  );
   const [tab, setTab] = useState<SettingsTab>(
     () => initialTab ?? tabs.find(([k]) => k === store.get(TAB_KEY))?.[0] ?? 'look',
   );
@@ -461,6 +466,7 @@ export function PersonalSettingsModal({
                 </button>
               </div>
             )}
+            {tab === 'notify' && <NotifySection />}
             {tab === 'me' && (
               <>
                 <MyAvatarRow

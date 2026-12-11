@@ -56,6 +56,7 @@ const app = env => {
       tokenWarnHours: env.TOKEN_WARN_HOURS,
       cardStaleHours: env.CARD_STALE_HOURS,
       boardLimit: env.AIGILE_BOARD_LIMIT,
+      vapidPublicKey: env.VAPID_PUBLIC_KEY, vapidPrivateKey: env.VAPID_PRIVATE_KEY, vapidSubject: env.VAPID_SUBJECT, // 推播通知：兩把金鑰都設才開
       supabaseUrl: env.SUPABASE_URL,
       supabaseKey: env.SUPABASE_KEY,
       supabaseTopic: env.SUPABASE_TOPIC,

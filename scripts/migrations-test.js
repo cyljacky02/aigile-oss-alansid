@@ -144,7 +144,7 @@ try {
         '031_project_statuses.sql', '032_members_access.sql', '033_access_defaults_and_templates.sql',
         '034_audit_log.sql', '035_device_reauth.sql', '036_message_recovery.sql', '037_project_recovery.sql', '038_workspace_delete_policy.sql',
         '039_project_creation_requests.sql', '040_project_identity_claims.sql', '041_directory_identities.sql', '042_account_review_actors.sql',
-        '043_workspace_attachments.sql', '044_workspace_admission.sql', '045_recovery_purge.sql', '046_clear_stale_flow_asks.sql', '047_shared_skills.sql']);
+        '043_workspace_attachments.sql', '044_workspace_admission.sql', '045_recovery_purge.sql', '046_clear_stale_flow_asks.sql', '047_shared_skills.sql', '048_push_subscriptions.sql']);
     assert.equal(parentColumn().name, 'parent_seq');
     assert.ok(['card_flows', 'card_step_events', 'card_sizes', 'flow_runs', 'flow_deliveries'].every(t => hasTable(legacy, t)));
     assert.equal(legacy.prepare("SELECT name FROM projects WHERE id = 'fixture'").get().name, '原本的專案');

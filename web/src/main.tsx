@@ -9,8 +9,10 @@ import { i18nReady } from './shared/i18n';
 import { ConfirmHost } from './shared/ui/confirm';
 import { ToastHost } from './shared/ui/toast';
 import { blockFileNavigation } from './shared/ui/file-drop';
+import { startPwa } from './shared/pwa';
 
 blockFileNavigation();
+startPwa();
 applyTheme(store.get(THEME_KEY));
 applyStyle(store.get(STYLE_KEY));
 

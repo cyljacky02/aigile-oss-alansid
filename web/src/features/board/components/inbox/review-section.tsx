@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api } from '../../../../shared/api/api';
 import { L, t } from '../../../../shared/i18n';
 import { oneLine, type CodeReviewAsk } from '../../../../shared/todo';
+import { CompareLinks, hasCompareLink } from '../../../../shared/ui/compare-links';
 import { DiffModal } from '../../../../shared/ui/diff-modal';
 import { toast } from '../../../../shared/ui/toast';
 import type { InboxWrites } from '../../inbox-queries';
@@ -111,15 +112,17 @@ export function ReviewSection({ items, writes, actions }: Props) {
                 {t('看 diff')}
               </button>
             )}
-            {(x.branch || x.compareUrl) && (
+            {(x.branch || hasCompareLink(x)) && (
               <span className="small rv-mine-links">
                 {x.branch && t(`分支 ${x.branch}`)}
-                {x.compareUrl && (
+                {hasCompareLink(x) && (
                   <>
                     {' · '}
-                    <a className="link small" href={x.compareUrl} target="_blank" rel="noopener noreferrer">
-                      {L('看比較', 'Compare')}
-                    </a>
+                    <CompareLinks
+                      compareUrl={x.compareUrl}
+                      comparisons={x.comparisons}
+                      label={L('看比較', 'Compare')}
+                    />
                   </>
                 )}
               </span>

@@ -1,0 +1,117 @@
+.m-screen {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px;
+  overflow-y: auto;
+}
+.m-search {
+  width: 100%;
+}
+.m-group {
+  margin: 16px 4px 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.m-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-chat,
+.m-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  text-align: left;
+}
+.m-chat-main,
+.m-card-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.m-chat-last {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-chat-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.m-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.m-seg button {
+  min-height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+}
+.m-seg button[aria-pressed='true'] {
+  background: var(--surface);
+  color: inherit;
+  font-weight: 700;
+}
+.m-card {
+  border-left: 5px solid var(--primary);
+}
+.m-card.bad {
+  border-left-color: #dc2626;
+}
+.m-card.wait {
+  border-left-color: #f59e0b;
+}
+.m-card.done {
+  border-left-color: #16a34a;
+}
+.m-card.turn {
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+}
+.m-card-title {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.m-card-title code {
+  font-weight: 400;
+  color: var(--muted);
+}
+.m-card-sub {
+  color: var(--muted);
+  font-size: 13px;
+}
+.m-chip {
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--primary-text);
+  font-size: 12px;
+}
+.m-idle {
+  color: #c2410c;
+  font-weight: 700;
+}

@@ -1,6 +1,11 @@
 {
   "releases": [
     {
+      "version": "2.0.9",
+      "at": "2026-12-10T07:00:00.000Z",
+      "title": "網站可以裝成手機和電腦的 app（訊息、活動、卡片、我）、需要你回覆或同意時推播通知、程式庫讀取金鑰與多程式庫比較連結修正 · Install the site as an app on phones and computers (chat, activity, cards, me), push notifications when your reply or approval is needed, fixes for repository read keys and multi-repository compare links"
+    },
+    {
       "version": "2.0.8",
       "at": "2026-12-10T06:00:00.000Z",
       "title": "修好多個網頁按了沒反應的地方（審查回覆、關聯卡片、暫停流程、知識庫下載）、Postgres 上工作區能加成員了、選自訂日期直接打開月曆、手機選單可以捲動 · Fixes several web actions the server rejected (review replies, card links, pausing a workflow, knowledge base downloads), adding workspace members works on Postgres, Custom range opens the calendar right away, the mobile menu scrolls"

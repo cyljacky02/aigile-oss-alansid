@@ -1,5 +1,5 @@
 import { isAdminOf } from '../shared/permissions/members';
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { insertMentionInComposer } from '../shared/mention-insert';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -19,7 +19,7 @@ import {
 import { t } from '../shared/i18n';
 import { confirmDialog } from '../shared/ui/confirm';
 import { JoinPage, MustChangePage } from '../features/login';
-import { parseRoute } from './shell/logic';
+import { parseRoute, type Page } from './shell/logic';
 import { canKbTour, startHelpTour, type TourContext } from '../shared/tour';
 import { CardDrawer } from '../features/card';
 import { enterProject, setFilters } from '../features/board';
@@ -27,8 +27,10 @@ import { ProjectSettingsShell, TeamPage } from '../features/settings';
 import { RecoveryModal, SetupWizardModal } from '../features/admin';
 import { FilesPage } from '../features/docs';
 import { HelpPage, ReleasesPage } from '../features/help';
+import { APP_MODE } from './installed/mode';
 import { useProjects } from '../shared/api/queries';
 import { lazyPage } from '../shared/lazy';
+import { LoadBoundary } from '../shared/ui/load-boundary';
 import { Boot } from './boot';
 import { loginCode, switchCode } from './qr';
 import { Shell } from './shell/shell';
@@ -42,27 +44,28 @@ const OverviewScreen = lazyPage(() => import('./overview-screen').then(m => m.Ov
 const MyAiScreen = lazyPage(() => import('./my-ai-screen').then(m => m.MyAiScreen));
 const MessagesScreen = lazyPage(() => import('./messages-screen').then(m => m.MessagesScreen));
 const AdminScreen = lazyPage(() => import('./admin-screen').then(m => m.AdminScreen));
+const ChatsScreen = lazyPage(() => import('./mobile/chats-screen').then(m => m.ChatsScreen));
+const MyCardsScreen = lazyPage(() => import('./mobile/my-cards-screen').then(m => m.MyCardsScreen));
+// 裝起來的 app（手機主畫面、獨立視窗）整套另外一包，用瀏覽器開網站的人不用下載
+const AppShell = lazyPage(() => import('./installed/app-shell').then(m => m.AppShell));
 
-// 已登入：趣 /api/me 還在路上，先抓網址對應的畫面（專案列表還沒來，用網址裡的代號猜；猜錯只是多抓一包）
+// 已登入：趁 /api/me 還在路上，先抓網址對應的畫面（專案列表還沒來，用網址裡的代號猜；猜錯只是多抓一包）
+const FIRST_SCREEN: Partial<Record<Page, { preload: () => Promise<unknown> }>> = {
+  hub: BoardPages,
+  inbox: BoardPages,
+  messages: MessagesScreen,
+  myai: MyAiScreen,
+  perm: AdminScreen,
+  chats: ChatsScreen,
+  mine: MyCardsScreen,
+  work: WorkScreen,
+  overview: OverviewScreen,
+};
 function preloadFirstScreen() {
   if (!getToken()) return;
   const slug = location.pathname.split('/')[2] ?? '';
-  const { view, page } = parseRoute(location.pathname, [{ id: slug, name: slug, slug }], [slug]);
-  const inProject = view !== 'hub' && view !== 'cross';
-  const screen =
-    page === 'hub' || page === 'inbox'
-      ? BoardPages
-      : page === 'messages'
-        ? MessagesScreen
-        : page === 'myai'
-          ? MyAiScreen
-          : page === 'perm'
-            ? AdminScreen
-            : page === 'work' && inProject
-              ? WorkScreen
-              : page === 'overview' && inProject
-                ? OverviewScreen
-                : null;
+  const { page } = parseRoute(location.pathname, [{ id: slug, name: slug, slug }], [slug]);
+  const screen = APP_MODE ? AppShell : FIRST_SCREEN[page];
   void screen?.preload().catch(() => {}); // 抓不到就算了，真的畫的時候再由 LoadBoundary 處理
 }
 preloadFirstScreen();
@@ -184,6 +187,27 @@ function AuthenticatedApp({ me }: { me: Me }) {
     }
   }
 
+  const modals = (
+    <>
+      {wizard && <SetupWizardModal onClose={() => setWizard(false)} />}
+      {recoveryProj !== null && (
+        <RecoveryModal projectId={recoveryProj} onClose={() => setRecoveryProj(null)} />
+      )}
+    </>
+  );
+  // 裝起來的 app 只有訊息／活動／卡片／我
+  if (APP_MODE)
+    return (
+      <>
+        <LoadBoundary kind="page">
+          <Suspense fallback={<Boot />}>
+            <AppShell me={me} cardId={hashCardId} openCard={openCard} />
+          </Suspense>
+        </LoadBoundary>
+        {modals}
+      </>
+    );
+
   return (
     <>
       <Shell me={me} openCardId={hashCardId}>
@@ -203,6 +227,12 @@ function AuthenticatedApp({ me }: { me: Me }) {
           }
           if (route.page === 'overview' && route.view !== 'hub' && route.view !== 'cross') {
             return <OverviewScreen me={me} route={route} openCard={id => openCard(id)} />;
+          }
+          if (route.page === 'chats') {
+            return <ChatsScreen me={me} route={route} />;
+          }
+          if (route.page === 'mine') {
+            return <MyCardsScreen me={me} openCard={id => openCard(id)} />;
           }
           if (route.page === 'myai') {
             return <MyAiScreen me={me} route={route} />;
@@ -328,10 +358,7 @@ function AuthenticatedApp({ me }: { me: Me }) {
           onSelectCard={id => openCard(id)}
         />
       )}
-      {wizard && <SetupWizardModal onClose={() => setWizard(false)} />}
-      {recoveryProj !== null && (
-        <RecoveryModal projectId={recoveryProj} onClose={() => setRecoveryProj(null)} />
-      )}
+      {modals}
     </>
   );
 }

@@ -321,27 +321,46 @@ export function AdminProjectsSection({
                   `還有 ${p.openCards ?? 0} 張未結案卡，請先結案或移到別的專案`,
                   `${p.openCards ?? 0} open cards remain`,
                 );
-                const repoNode = p.repo ? (
-                  <>
-                    <a className="pm-url" href={p.repo.url} target="_blank" rel="noopener noreferrer">
-                      {p.repo.url.replace(/^https?:\/\//, '')}
-                    </a>
-                    {p.repo.branch && <span className="pm-sub">{p.repo.branch}</span>}
-                  </>
-                ) : p.archived ? (
-                  <span className="muted">—</span>
-                ) : (
-                  <>
-                    <span className="pm-sub">{L('未填 · ', 'Not set · ')}</span>
-                    <button
-                      type="button"
-                      className="link small"
-                      onClick={() => onOpenSettings(p.id, 'repositories')}
-                    >
-                      {L('設定', 'Set up')}
-                    </button>
-                  </>
-                );
+                const repos = p.repositories ?? [];
+                const repoNode =
+                  repos.length > 1 ? (
+                    <span className="repo-names" title={repos.map(r => r.name).join(' · ')}>
+                      {repos.map((r, i) => (
+                        <Fragment key={i}>
+                          {i > 0 && ' · '}
+                          <a
+                            className="pm-url"
+                            href={r.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={[r.name, r.url, r.branch].filter(Boolean).join(' · ')}
+                          >
+                            {r.name}
+                          </a>
+                        </Fragment>
+                      ))}
+                    </span>
+                  ) : p.repo ? (
+                    <>
+                      <a className="pm-url" href={p.repo.url} target="_blank" rel="noopener noreferrer">
+                        {p.repo.url.replace(/^https?:\/\//, '')}
+                      </a>
+                      {p.repo.branch && <span className="pm-sub">{p.repo.branch}</span>}
+                    </>
+                  ) : p.archived ? (
+                    <span className="muted">—</span>
+                  ) : (
+                    <>
+                      <span className="pm-sub">{L('未填 · ', 'Not set · ')}</span>
+                      <button
+                        type="button"
+                        className="link small"
+                        onClick={() => onOpenSettings(p.id, 'repositories')}
+                      >
+                        {L('設定', 'Set up')}
+                      </button>
+                    </>
+                  );
 
                 return (
                   <Fragment key={p.id}>

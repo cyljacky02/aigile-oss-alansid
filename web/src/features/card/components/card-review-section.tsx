@@ -4,6 +4,7 @@ import { getToken } from '../../../shared/auth/session';
 import { workspaceHeaders } from '../../../shared/auth/store';
 import { NOTE_TYPE } from '../../../shared/cards';
 import { L, t } from '../../../shared/i18n';
+import { CompareLinks, hasCompareLink } from '../../../shared/ui/compare-links';
 import { Modal } from '../../../shared/ui/modal';
 import { Select } from '../../../shared/ui/select';
 import { toast } from '../../../shared/ui/toast';
@@ -236,6 +237,16 @@ export function CardReviewSection({
                 </button>
               )}
             </>
+          )}
+
+          {hasCompareLink(r) && (
+            <div>
+              <CompareLinks
+                compareUrl={r.compareUrl}
+                comparisons={r.comparisons}
+                label={L('在 GitHub 比較 ↗', 'Compare on GitHub ↗')}
+              />
+            </div>
           )}
 
           {r.roundId && (

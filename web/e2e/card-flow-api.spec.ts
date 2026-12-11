@@ -1,10 +1,8 @@
 // 卡片流程區的按鈕要打伺服器真的有、欄位也對的 API
 // 曾經：暫停沒帶 paused（400）、繼續打不存在的 flow-resume、改需求打不存在的 flow-revise（404）
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { expect, type Page, type Response } from '@playwright/test';
 import { call, openApp, requestId, setup, sql } from './board-helpers';
-import { react, test, type Server } from './server';
+import { openDb, react, test, type Server } from './server';
 
 const PROJECT = '預設專案';
 const P = encodeURIComponent(PROJECT);
@@ -111,7 +109,7 @@ test('card flow api: 上游改版打 revise，下一段選怎麼處理打 revise
       at,
     );
   const cardSeq = (id: string) => {
-    const db = new DatabaseSync(path.join(server.dataDir, 'switch.db'));
+    const db = openDb(server);
     try {
       const row = db
         .prepare('SELECT seq FROM cards WHERE project = ? AND proj_no = ?')

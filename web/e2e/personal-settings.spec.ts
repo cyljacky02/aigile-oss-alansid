@@ -29,7 +29,7 @@ test('personal-settings: 分頁、介紹、代理、我的角色、裝置、登�
   };
   await open();
   const modal = page.getByTestId('personal-settings-modal');
-  await expect(modal.locator('[role=tab]')).toHaveCount(6);
+  await expect(modal.locator('[role=tab]')).toHaveCount(7);
   await expect(modal.locator('[data-theme-opt]').first()).toBeFocused();
   await expect(modal).toContainText('側欄深色、內容白底');
   await modal.locator('[data-style-opt=c]').click();
@@ -44,6 +44,11 @@ test('personal-settings: 分頁、介紹、代理、我的角色、裝置、登�
   await modal.locator('#st-look').focus();
   await page.keyboard.press('ArrowDown');
   await expect(modal.locator('#st-messages')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(modal.locator('#st-notify')).toHaveAttribute('aria-selected', 'true');
+  // 這個測試站沒設推播金鑰：開關不能按，並說明原因
+  await expect(modal.locator('#set-push')).toBeDisabled();
+  await expect(modal.getByTestId('notify-section')).toContainText('這個站還沒設定推播金鑰');
   await page.keyboard.press('ArrowDown');
   await expect(modal.locator('#st-me')).toHaveAttribute('aria-selected', 'true');
 

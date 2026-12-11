@@ -1,4 +1,5 @@
 // 「要你處理」用到的伺服器回應型別（首頁、收件匣、側欄徽章共用）
+import type { RepoComparison } from '../ui/compare-links';
 import type { Card, ParticipantRef, Suggestion } from '../cards/types.ts';
 
 export interface TeamDecision {
@@ -95,6 +96,7 @@ export interface CodeReviewAsk {
   branch?: string;
   diffDocId?: string;
   compareUrl?: string;
+  comparisons?: RepoComparison[];
   messageId?: string;
   humanPass?: string;
   canApproveCommit?: boolean;

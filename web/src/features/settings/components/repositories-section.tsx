@@ -22,6 +22,11 @@ export interface ProjectRepoInfo {
   repositories?: RepoItem[];
 }
 
+// 存完的列只留「有沒有金鑰」，金鑰原文不留在畫面上
+function afterSave<T extends RepoItem>({ readKey, clearReadKey, ...item }: T) {
+  return { ...item, hasReadKey: !!readKey || (!!item.hasReadKey && !clearReadKey) };
+}
+
 interface TestState {
   pending?: boolean;
   error?: boolean;
@@ -151,7 +156,8 @@ export function SettingsRepositoriesSection({
     setError('');
     setSaving(true);
     try {
-      const send = items.map(({ name, url, branch, primary, readKey, clearReadKey }) => ({
+      const sent = items;
+      const send = sent.map(({ name, url, branch, primary, readKey, clearReadKey }) => ({
         name: name || '',
         url,
         branch: branch || '',
@@ -163,7 +169,10 @@ export function SettingsRepositoriesSection({
         method: 'PUT',
         body: { items: send },
       });
-      setSavedItems(items);
+      const saved = sent.map(afterSave);
+      setSavedItems(saved);
+      // 儲存途中又改過的列保留原樣
+      setItems(prev => prev.map(item => saved[sent.indexOf(item)] ?? item));
       await qc.invalidateQueries({ queryKey: keys.projects() });
       toast(L('已儲存程式庫設定', 'Repository settings saved'));
     } catch (err) {

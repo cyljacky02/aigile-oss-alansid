@@ -1,0 +1,36 @@
+.notify {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.notify h4,
+.notify p {
+  margin: 0;
+}
+.notify h4 {
+  margin-top: 8px;
+}
+.notify-box {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.notify-box.info {
+  border-color: var(--primary);
+}
+.notify-box.warn {
+  border-color: #d97706;
+}
+.notify-box ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+.notify-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.notify-sub {
+  display: block;
+}
